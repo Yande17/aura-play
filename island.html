@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AuraPlay Island</title>
+    <link rel="stylesheet" href="/src/island.css" />
+  </head>
+  <body>
+    <!-- Window ini adalah Dynamic Island asli di desktop (Tauri window terpisah,
+         transparan, always-on-top, tanpa dekorasi). Di browser, file ini juga bisa dibuka langsung. -->
+    <div id="island" class="island">
+      <div class="island-top">
+        <div class="disc"><img id="art" alt="" /><span class="eq" id="eq"><i></i><i></i><i></i><i></i></span></div>
+        <div class="meta">
+          <strong id="title">AuraPlay</strong>
+          <span id="artist">Dynamic Island</span>
+        </div>
+        <div class="controls">
+          <button id="btn-prev" aria-label="Sebelumnya">⏮</button>
+          <button id="btn-play" aria-label="Putar/Jeda">▶</button>
+          <button id="btn-next" aria-label="Berikutnya">⏭</button>
+        </div>
+      </div>
+      <div class="expanded">
+        <p class="lyric" id="lyric">♪ Lirik synced akan tampil di sini…</p>
+        <div class="progress"><span id="progress-bar"></span></div>
+        <div class="row">
+          <span id="time">0:00 / 0:00</span>
+          <span class="vol">🔊 <input type="range" id="volume" min="0" max="1" step="0.01" value="0.8" /></span>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/island.js"></script>
+  </body>
+</html>

@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+src-tauri/target/
+src-tauri/WixTools/
+src-tauri/gen/
+
+# yt-dlp binary (unduh via: npm run download:yt-dlp)
+src-tauri/binaries/yt-dlp-*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Logs & env
+*.log
+.env
+.env.local
+
+# Python
+__pycache__/
+*.pyc

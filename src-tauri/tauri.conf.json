@@ -1,0 +1,62 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "AuraPlay",
+  "version": "0.1.0",
+  "identifier": "com.auraplay.app",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:1420",
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "AuraPlay — Music Player Tanpa Iklan",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 960,
+        "minHeight": 640,
+        "resizable": true,
+        "fullscreen": false
+      },
+      {
+        "label": "island",
+        "title": "AuraPlay Island",
+        "url": "island.html",
+        "width": 380,
+        "height": 64,
+        "minWidth": 340,
+        "minHeight": 56,
+        "resizable": false,
+        "fullscreen": false,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "visible": false,
+        "shadow": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' https: data: blob:; media-src 'self' https: blob:; connect-src 'self' https: http:; style-src 'self' 'unsafe-inline'; script-src 'self'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "category": "Music",
+    "shortDescription": "Desktop music player tanpa iklan dengan Dynamic Island & lirik synced",
+    "longDescription": "Pemutar musik Windows dengan file lokal, pencarian YouTube melalui yt-dlp, Dynamic Island dan lirik LRCLIB jika tersedia.",
+    "externalBin": [
+      "binaries/yt-dlp"
+    ]
+  }
+}

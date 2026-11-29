@@ -1,0 +1,428 @@
+// main.js — Logika jendela utama AuraPlay
+import { Player, broadcast, channel, fmtTime } from "./player.js";
+import { searchSongs, isTauri, isYouTubeUrl, DEMO_TRACKS } from "./search.js";
+import { fetchLyrics, activeLineIndex } from "./lyrics.js";
+import { store } from "./store.js";
+
+const $ = (id) => document.getElementById(id);
+const audio = $("audio");
+
+let settings = store.getSettings();
+let localTracks = [];
+let currentLyrics = null;
+let activeIdx = -1;
+let islandExpanded = false;
+
+const player = new Player(audio, {
+  onState: (s) => renderState(s),
+  onTrackChange: (track) => onTrackChange(track),
+  onQueueChange: (q, idx) => renderQueue(q, idx),
+});
+player.shuffle = !!settings.shuffle;
+player.repeat = settings.repeat || "off";
+player.setVolume(settings.volume ?? 0.8);
+
+// ---------- Helpers UI ----------
+function toast(msg) {
+  const el = $("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove("show"), 2600);
+}
+
+function trackCard(track, { showSource = true } = {}) {
+  const isFav = store.isFavorite(track.id);
+  const el = document.createElement("div");
+  el.className = "card" + (player.current?.id === track.id ? " current" : "");
+  el.innerHTML = `
+    <img src="${track.artwork || ""}" alt="" loading="lazy" onerror="this.style.opacity=.15" />
+    <strong title="${escapeHtml(track.title)}">${escapeHtml(track.title)}</strong>
+    <span title="${escapeHtml(track.artist)}">${escapeHtml(track.artist)}</span>
+    <div class="card-row">
+      ${showSource ? `<span class="badge">${track.source === "local" ? "LOKAL" : track.source.toUpperCase()}</span>` : "<span></span>"}
+      <button class="fav-btn ${isFav ? "on" : ""}" title="Favorit">${isFav ? "♥" : "♡"}</button>
+    </div>`;
+  el.addEventListener("click", (e) => {
+    if (e.target.classList.contains("fav-btn")) {
+      store.toggleFavorite(track);
+      refreshLists();
+      toast(store.isFavorite(track.id) ? "Ditambahkan ke Favorit ♥" : "Dihapus dari Favorit");
+      return;
+    }
+    playFromList(track);
+  });
+  return el;
+}
+
+function escapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function renderList(containerId, emptyId, tracks) {
+  const box = $(containerId);
+  box.innerHTML = "";
+  tracks.forEach((t) => box.appendChild(trackCard(t)));
+  $(emptyId).style.display = tracks.length ? "none" : "block";
+}
+
+function refreshLists() {
+  renderList("local-list", "local-empty", localTracks);
+  renderList("fav-list", "fav-empty", store.getFavorites());
+  renderList("history-list", "history-empty", store.getHistory());
+  $("fav-count").textContent = store.getFavorites().length;
+}
+
+function playFromList(track) {
+  if (track.source === "local" && !track.objectUrl && !track.url) {
+    const original = localTracks.find(t => t.id === track.id);
+    if (!original) { toast("Tambahkan kembali file lokal ini untuk memutarnya."); return; }
+    track = original;
+  }
+  // Putar dari konteks list yang sedang dilihat: bangun antrean dari list tsb
+  const favs = store.getFavorites();
+  const hist = store.getHistory();
+  const lastResults = window._lastResults || [];
+  let sourceList = localTracks;
+  if (lastResults.some((t) => t.id === track.id)) sourceList = lastResults;
+  else if (favs.some((f) => f.id === track.id)) sourceList = favs;
+  else if (hist.some((h) => h.id === track.id)) sourceList = hist;
+  const idx = sourceList.findIndex((t) => t.id === track.id);
+  sourceList = sourceList.map(t => t.source === "local" ? (localTracks.find(local => local.id === t.id) || t) : t);
+  player.setQueue(sourceList.length ? sourceList : [track], idx >= 0 ? idx : 0);
+}
+
+function renderQueue(q, idx) {
+  $("queue-count").textContent = q.length;
+  const box = $("queue-list");
+  box.innerHTML = "";
+  q.forEach((t, i) => {
+    const el = document.createElement("div");
+    el.className = "queue-item" + (i === idx ? " current" : "");
+    el.innerHTML = `<img src="${t.artwork || ""}" alt="" onerror="this.style.opacity=.15" /><div><strong>${escapeHtml(t.title)}</strong><span>${escapeHtml(t.artist)}</span></div>`;
+    el.addEventListener("click", () => player.playAt(i));
+    box.appendChild(el);
+  });
+}
+
+function renderState(s) {
+  if (s.error) { toast(s.error); return; }
+  document.body.classList.toggle("playing", !!s.playing);
+  $("btn-play").textContent = s.playing ? "⏸" : "▶";
+  $("island-play").textContent = s.playing ? "⏸" : "▶";
+  $("np-title").textContent = s.title;
+  $("np-artist").textContent = s.artist;
+  $("np-art").src = s.artwork || "";
+  $("hero-art").src = s.artwork || $("hero-art").src || "";
+  $("island-title").textContent = s.title;
+  $("island-artist").textContent = s.artist;
+  $("island-art").src = s.artwork || "";
+  $("time-cur").textContent = fmtTime(s.currentTime);
+  $("time-dur").textContent = fmtTime(s.duration);
+  $("island-time").textContent = `${fmtTime(s.currentTime)} / ${fmtTime(s.duration)}`;
+  const ratio = s.duration ? s.currentTime / s.duration : 0;
+  $("progress").value = Math.round(ratio * 1000);
+  $("island-progress-bar").style.width = `${ratio * 100}%`;
+  $("btn-shuffle").classList.toggle("on", !!s.shuffle);
+  $("btn-repeat").classList.toggle("on", s.repeat !== "off");
+  $("btn-fav").textContent = player.current && store.isFavorite(player.current.id) ? "♥" : "♡";
+  $("btn-fav").style.color = player.current && store.isFavorite(player.current.id) ? "#f43f5e" : "";
+
+  // Lirik synced: highlight baris aktif
+  if (currentLyrics?.synced?.length) {
+    const idx = activeLineIndex(currentLyrics.synced, s.currentTime);
+    if (idx !== activeIdx) {
+      activeIdx = idx;
+      document.querySelectorAll(".lyric-line").forEach((el, i) => el.classList.toggle("active", i === idx));
+      const activeEl = document.querySelector(".lyric-line.active");
+      activeEl?.scrollIntoView({ behavior: "smooth", block: "center" });
+      const lineText = idx >= 0 ? currentLyrics.synced[idx].text : "♪ …";
+      $("island-lyric").textContent = lineText;
+      broadcast("lyric-line", { text: lineText });
+    }
+  }
+}
+
+async function onTrackChange(track) {
+  if (!track) return;
+  store.addHistory(track);
+  refreshLists();
+  $("lyrics-title").textContent = track.title;
+  $("lyrics-artist").textContent = track.artist;
+  updateMediaSession(track);
+  await loadLyrics(track);
+}
+
+// ---------- Media Session (tombol media keyboard / Windows SMTC) ----------
+function updateMediaSession(track) {
+  if (!("mediaSession" in navigator)) return;
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: track.title || "AuraPlay",
+      artist: track.artist || "Unknown",
+      album: "AuraPlay",
+      artwork: track.artwork ? [{ src: track.artwork, sizes: "512x512", type: "image/jpeg" }] : [],
+    });
+    navigator.mediaSession.setActionHandler("play", () => player.toggle());
+    navigator.mediaSession.setActionHandler("pause", () => player.toggle());
+    navigator.mediaSession.setActionHandler("previoustrack", () => player.prev());
+    navigator.mediaSession.setActionHandler("nexttrack", () => player.next());
+    navigator.mediaSession.setActionHandler("seekto", (d) => { if (d.seekTime != null) audio.currentTime = d.seekTime; });
+  } catch { /* Media Session tidak didukung di environment ini */ }
+}
+
+// ---------- Tema & aksen ----------
+function applyTheme() {
+  const theme = settings.theme || "dark";
+  const accent = settings.accent || "violet";
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.dataset.accent = accent;
+  document.querySelectorAll(".accent-dot").forEach((b) => b.classList.toggle("active", b.dataset.accent === accent));
+}
+$("btn-theme").addEventListener("click", () => {
+  settings = { ...settings, theme: settings.theme === "light" ? "dark" : "light" };
+  store.setSettings(settings);
+  applyTheme();
+  toast(settings.theme === "light" ? "Tema terang aktif ☀️" : "Tema gelap aktif 🌙");
+});
+document.querySelectorAll(".accent-dot").forEach((b) => {
+  b.addEventListener("click", () => {
+    settings = { ...settings, accent: b.dataset.accent };
+    store.setSettings(settings);
+    applyTheme();
+  });
+});
+
+// ---------- Download lagu untuk offline ----------
+async function downloadCurrent() {
+  const track = player.current;
+  if (!track) { toast("Putar lagu dulu, lalu klik Download."); return; }
+  const safeName = `${track.artist} - ${track.title}`.replace(/[\\/:*?"<>|]/g, "").trim() || "auraplay-song";
+
+  // Desktop: download via yt-dlp langsung ke folder Downloads
+  if (isTauri() && track.source !== "local") {
+    try {
+      toast("Mengunduh audio…");
+      const { invoke } = await import("@tauri-apps/api/core");
+      const path = await invoke("download_audio", { query: track.videoId || track.query || `${track.artist} - ${track.title}`, filename: safeName });
+      toast(`✓ Tersimpan: ${path}`);
+      return;
+    } catch (e) {
+      console.error(e);
+      toast("Download via yt-dlp gagal: " + String(e));
+      return;
+    }
+  }
+
+  toast("Download hanya tersedia untuk sumber online di aplikasi desktop; file lokal sudah ada di perangkat.");
+}
+$("btn-download").addEventListener("click", downloadCurrent);
+
+async function loadLyrics(track) {
+  currentLyrics = null;
+  activeIdx = -1;
+  const body = $("lyrics-body");
+  body.innerHTML = `<p class="muted">Memuat lirik untuk “${escapeHtml(track.title)}”…</p>`;
+  $("lyrics-source-badge").textContent = "LRCLIB";
+
+  const data = await fetchLyrics({ title: track.title, artist: track.artist, duration: track.duration || audio.duration || 0 });
+  if (player.current !== track) return; // respons lirik lagu sebelumnya yang terlambat
+  if (!data) {
+    body.innerHTML = `
+      <p class="muted">Lirik tidak ditemukan di LRCLIB untuk lagu ini.</p>
+      <p class="muted">Tips: coba ejaan judul/artis lain, atau cari manual:</p>
+      <p><a style="color:#22d3ee" target="_blank" rel="noreferrer" href="https://genius.com/search?q=${encodeURIComponent(`${track.artist} ${track.title}`)}">Buka Genius ↗</a></p>`;
+    $("island-lyric").textContent = "♪ Lirik tidak ditemukan";
+    broadcast("lyric-line", { text: "♪ Lirik tidak ditemukan" });
+    return;
+  }
+  currentLyrics = data;
+  $("lyrics-source-badge").textContent = data.source;
+  body.innerHTML = "";
+  if (data.synced.length) {
+    data.synced.forEach((line) => {
+      const el = document.createElement("div");
+      el.className = "lyric-line";
+      el.textContent = line.text;
+      el.title = `Loncat ke ${fmtTime(line.time)}`;
+      el.addEventListener("click", () => { audio.currentTime = line.time; });
+      body.appendChild(el);
+    });
+  } else {
+    data.plain.forEach((line) => {
+      const el = document.createElement("div");
+      el.className = "lyric-line plain";
+      el.textContent = line;
+      body.appendChild(el);
+    });
+  }
+  $("lyrics-panel").classList.add("open");
+}
+
+// ---------- Search ----------
+async function doSearch() {
+  const q = $("search-input").value.trim();
+  if (!q) return;
+  $("results-title").textContent = `Hasil untuk “${q}”`;
+  $("results-meta").textContent = isTauri() ? "Mencari via yt-dlp (YouTube)…" : "Mencari via iTunes API (mode preview)…";
+  $("results").innerHTML = `<p class="muted">Mencari…</p>`;
+  $("empty-state").style.display = "none";
+  try {
+    const results = await searchSongs(q);
+    $("results").innerHTML = "";
+    if (!results.length) {
+      $("results").innerHTML = `<p class="muted">Tidak ada hasil. Coba kata kunci lain.</p>`;
+      return;
+    }
+    results.forEach((t) => $("results").appendChild(trackCard(t)));
+    $("results-meta").textContent = `${results.length} lagu ditemukan. Klik untuk memutar.`;
+    // Simpan hasil terakhir sebagai antrean saat diklik via playFromList fallback:
+    window._lastResults = results;
+  } catch (e) {
+    console.error(e);
+    $("results").innerHTML = `<p class="muted">Gagal mencari: ${escapeHtml(e.message)}</p>`;
+  }
+}
+
+// ---------- File lokal ----------
+function addLocalFiles(files) {
+  const audioFiles = [...files].filter((f) => f.type.startsWith("audio") || /\.(mp3|flac|ogg|wav|m4a|aac|opus)$/i.test(f.name));
+  if (!audioFiles.length) { toast("Tidak ada file audio yang valid."); return; }
+  audioFiles.forEach((f) => {
+    localTracks.push({
+      id: `local-${f.name}-${f.size}`,
+      title: f.name.replace(/\.[^.]+$/, "").replace(/[-_]/g, " "),
+      artist: "File Lokal",
+      artwork: "",
+      source: "local",
+      objectUrl: URL.createObjectURL(f),
+    });
+  });
+  refreshLists();
+  toast(`${audioFiles.length} file ditambahkan ke Playlist Lokal`);
+  switchView("local");
+}
+
+// ---------- Dynamic Island (preview di main window) ----------
+$("island-preview").addEventListener("click", (e) => {
+  if (e.target.closest("button") || e.target.closest("input")) return;
+  islandExpanded = !islandExpanded;
+  $("island-preview").classList.toggle("expanded", islandExpanded);
+  broadcast("island-expanded", { expanded: islandExpanded });
+});
+$("island-play").addEventListener("click", () => player.toggle());
+$("island-next").addEventListener("click", () => player.next());
+$("island-prev").addEventListener("click", () => player.prev());
+$("island-volume").addEventListener("input", (e) => { player.setVolume(Number(e.target.value)); $("volume").value = e.target.value; saveSettings(); });
+
+async function toggleIslandWindow() {
+  if (!settings.islandEnabled) { toast("Dynamic Island sedang nonaktif. Aktifkan dulu di sidebar."); return; }
+  if (isTauri()) {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke("toggle_island");
+    } catch (e) { console.error(e); toast("Gagal membuka Island: " + e.message); }
+  } else {
+    // Browser: buka island.html di tab baru
+    window.open("island.html", "auraplay-island", "width=460,height=340,popup=yes");
+    toast("Island dibuka di tab baru (mode preview)");
+  }
+}
+
+// ---------- Engine status (yt-dlp) ----------
+async function checkEngine() {
+  $("engine-status").textContent = "Mengecek yt-dlp…";
+  if (!isTauri()) {
+    $("engine-status").textContent = "Mode Preview (Browser)";
+    $("engine-detail").textContent = "Di aplikasi desktop (Windows), status ini akan menunjukkan yt-dlp asli. Di sini dipakai audio demo + iTunes API.";
+    return;
+  }
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    const ok = await invoke("check_yt_dlp");
+    $("engine-status").textContent = ok ? "✓ yt-dlp siap — streaming YouTube aktif" : "✕ yt-dlp tidak ditemukan";
+    $("engine-detail").textContent = ok
+      ? "Kamu bisa mencari & memutar lagu apa pun dari YouTube tanpa iklan."
+      : "Jalankan: npm run download:yt-dlp  lalu build ulang. Lihat docs/CARA-BUILD-WINDOWS.md";
+  } catch {
+    $("engine-status").textContent = "✕ yt-dlp tidak ditemukan";
+  }
+}
+
+// ---------- Navigasi & kontrol ----------
+function switchView(name) {
+  document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
+  document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${name}`));
+}
+document.querySelectorAll(".nav-item").forEach((b) => b.addEventListener("click", () => switchView(b.dataset.view)));
+
+function saveSettings() {
+  settings = { ...settings, volume: audio.volume, shuffle: player.shuffle, repeat: player.repeat, islandEnabled: $("chk-island").checked };
+  store.setSettings(settings);
+}
+
+$("btn-search").addEventListener("click", doSearch);
+$("search-input").addEventListener("keydown", (e) => { if (e.key === "Enter") doSearch(); });
+$("btn-play").addEventListener("click", () => player.toggle());
+$("btn-next").addEventListener("click", () => player.next());
+$("btn-prev").addEventListener("click", () => player.prev());
+$("btn-shuffle").addEventListener("click", () => { player.shuffle = !player.shuffle; saveSettings(); player._emit(); });
+$("btn-repeat").addEventListener("click", () => {
+  player.repeat = player.repeat === "off" ? "all" : player.repeat === "all" ? "one" : "off";
+  saveSettings(); player._emit();
+  toast(`Mode ulangi: ${player.repeat === "off" ? "Mati" : player.repeat === "all" ? "Semua" : "Satu lagu"}`);
+});
+$("progress").addEventListener("input", (e) => player.seek(Number(e.target.value) / 1000));
+$("volume").addEventListener("input", (e) => { player.setVolume(Number(e.target.value)); $("island-volume").value = e.target.value; saveSettings(); });
+$("btn-fav").addEventListener("click", () => { if (player.current) { store.toggleFavorite(player.current); refreshLists(); player._emit(); } });
+$("btn-lyrics").addEventListener("click", () => $("lyrics-panel").classList.toggle("open"));
+$("btn-close-lyrics").addEventListener("click", () => $("lyrics-panel").classList.remove("open"));
+$("btn-refresh-lyrics").addEventListener("click", () => player.current && loadLyrics(player.current));
+$("btn-queue").addEventListener("click", () => $("queue-drawer").classList.toggle("open"));
+$("btn-close-queue").addEventListener("click", () => $("queue-drawer").classList.remove("open"));
+$("btn-add-local").addEventListener("click", () => $("file-input").click());
+$("file-input").addEventListener("change", (e) => addLocalFiles(e.target.files));
+$("btn-toggle-island").addEventListener("click", toggleIslandWindow);
+$("chk-island").addEventListener("change", saveSettings);
+$("btn-check-yt").addEventListener("click", checkEngine);
+$("btn-clear-history").addEventListener("click", () => { store.clearHistory(); refreshLists(); });
+$("btn-demo").addEventListener("click", () => player.setQueue(DEMO_TRACKS, 0));
+$("btn-open-lyrics-hero").addEventListener("click", () => { $("lyrics-panel").classList.add("open"); toast("Lirik dimuat otomatis dari LRCLIB saat lagu diputar"); });
+
+// Drag & drop file audio
+window.addEventListener("dragover", (e) => e.preventDefault());
+window.addEventListener("drop", (e) => { e.preventDefault(); if (e.dataTransfer?.files?.length) addLocalFiles(e.dataTransfer.files); });
+
+// Keyboard shortcuts
+window.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT" && e.target.type !== "range") return;
+  if (e.code === "Space") { e.preventDefault(); player.toggle(); }
+  if (e.code === "ArrowRight") audio.currentTime += 5;
+  if (e.code === "ArrowLeft") audio.currentTime -= 5;
+  if (e.code === "ArrowUp") player.setVolume(audio.volume + 0.05);
+  if (e.code === "ArrowDown") player.setVolume(audio.volume - 0.05);
+});
+
+// Terima perintah dari Dynamic Island window
+channel?.addEventListener("message", (ev) => {
+  const d = ev.data || {};
+  if (d.type === "command") {
+    if (d.action === "toggle") player.toggle();
+    if (d.action === "next") player.next();
+    if (d.action === "prev") player.prev();
+    if (d.action === "volume") { player.setVolume(d.value); $("volume").value = d.value; saveSettings(); }
+  }
+  if (d.type === "island-expanded") {
+    islandExpanded = !!d.expanded;
+    $("island-preview").classList.toggle("expanded", islandExpanded);
+  }
+});
+
+// ---------- Init ----------
+$("volume").value = settings.volume ?? 0.8;
+$("chk-island").checked = settings.islandEnabled !== false;
+applyTheme();
+refreshLists();
+checkEngine();
+player._emit();
+console.log("%cAuraPlay%c siap. Mode:", "background:#8b5cf6;color:#fff;padding:2px 6px;border-radius:4px", "", isTauri() ? "Desktop (Tauri)" : "Preview Browser");
