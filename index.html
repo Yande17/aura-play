@@ -85,6 +85,7 @@
       <!-- ===== MAIN ===== -->
       <main class="main">
         <header class="topbar">
+          <button id="btn-sidebar" class="sidebar-toggle" type="button" aria-label="Tutup sidebar" aria-expanded="true" title="Buka / tutup sidebar"><span></span><span></span><span></span></button>
           <div class="search-wrap">
             <span>⌕</span>
             <input id="search-input" type="search" placeholder="Cari lagu apa pun… mis. “Hindia - Dewa 19” atau paste link YouTube" autocomplete="off" />
@@ -97,12 +98,12 @@
         <section id="view-home" class="view active">
           <div class="hero">
             <div>
-              <p class="eyebrow">MUSIKMU, CARA KAMU</p>
-              <h1>Musik untuk <span>setiap momen.</span></h1>
+              <p class="eyebrow">RUANG MUSIKMU</p>
+              <h1>Temukan irama<br/><span>yang kamu suka.</span></h1>
               <p>Cari musik, putar koleksi lokal, dan nikmati lirik saat tersedia. Semua dalam satu tempat.</p>
               <div class="hero-actions">
-                <button class="btn btn-primary" id="btn-demo">▶ Coba Putar Demo</button>
-                <button class="btn btn-ghost" id="btn-open-lyrics-hero">Lihat Cara Lirik Bekerja</button>
+                <button class="btn btn-primary" id="btn-demo">▶ &nbsp;Putar demo</button>
+                <button class="btn btn-ghost" id="btn-open-lyrics-hero">♪ &nbsp;Lihat lirik</button>
               </div>
             </div>
             <div class="hero-art">
@@ -111,6 +112,7 @@
             </div>
           </div>
 
+          <section id="search-section" class="discovery-section" hidden>
           <div class="section-head">
             <h2 id="results-title">Hasil Pencarian</h2>
             <span class="muted" id="results-meta">Temukan lagu atau tambahkan audio dari perangkat.</span>
@@ -121,6 +123,16 @@
             <strong>Belum ada lagu</strong>
             <p>Cari lagu di atas, atau seret & letakkan file audio ke jendela ini.</p>
           </div>
+          </section>
+
+          <section class="discovery-section" id="popular-section">
+            <div class="discovery-heading"><div><span class="section-kicker">JELAJAHI MUSIK</span><h2>Pilihan populer</h2><p id="popular-caption">Hasil pencarian lagu populer Indonesia, bukan tangga lagu resmi.</p></div><button id="refresh-popular" class="text-action" type="button">Muat ulang ↗</button></div>
+            <div id="popular-list" class="discovery-grid" aria-live="polite"><p class="discovery-message">Mencari lagu populer…</p></div>
+          </section>
+          <section class="discovery-section" id="recommend-section">
+            <div class="discovery-heading"><div><span class="section-kicker">DIBUAT UNTUKMU</span><h2>Untuk kamu</h2><p id="recommend-caption">Rekomendasi awal untuk memulai hari.</p></div><button id="refresh-recommend" class="text-action" type="button">Muat ulang ↗</button></div>
+            <div id="recommend-list" class="discovery-grid" aria-live="polite"><p class="discovery-message">Menyiapkan rekomendasi…</p></div>
+          </section>
         </section>
 
         <section id="view-local" class="view">

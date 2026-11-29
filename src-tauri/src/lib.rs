@@ -105,7 +105,12 @@ fn check_yt_dlp() -> bool {
 
 /// Cari lagu di YouTube. `query` = teks pencarian atau videoId (11 char).
 #[tauri::command]
-fn search_youtube(query: String) -> Result<Vec<YtSearchResult>, String> {
+async fn search_youtube(query: String) -> Result<Vec<YtSearchResult>, String> {
+    tauri::async_runtime::spawn_blocking(move || search_youtube_inner(query))
+        .await.map_err(|e| format!("Pencarian gagal: {e}"))?
+}
+
+fn search_youtube_inner(query: String) -> Result<Vec<YtSearchResult>, String> {
     let q = query.trim();
     if q.is_empty() {
         return Ok(vec![]);

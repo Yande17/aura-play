@@ -33,12 +33,12 @@ function toast(msg) {
   el._t = setTimeout(() => el.classList.remove("show"), 2600);
 }
 
-function trackCard(track, { showSource = true } = {}) {
+function trackCard(track, { showSource = true, queue = null } = {}) {
   const isFav = store.isFavorite(track.id);
   const el = document.createElement("div");
   el.className = "card" + (player.current?.id === track.id ? " current" : "");
   el.innerHTML = `
-    <img alt="" loading="lazy" />
+    <div class="cover-wrap"><img alt="" loading="lazy" /><span class="cover-play" aria-hidden="true">▶</span></div>
     <strong title="${escapeHtml(track.title)}">${escapeHtml(track.title)}</strong>
     <span title="${escapeHtml(track.artist)}">${escapeHtml(track.artist)}</span>
     <div class="card-row">
@@ -50,11 +50,21 @@ function trackCard(track, { showSource = true } = {}) {
     if (e.target.classList.contains("fav-btn")) {
       store.toggleFavorite(track);
       refreshLists();
-      toast(store.isFavorite(track.id) ? "Ditambahkan ke Favorit ♥" : "Dihapus dari Favorit");
+      const active = store.isFavorite(track.id);
+      e.target.classList.toggle("on", active);
+      e.target.textContent = active ? "♥" : "♡";
+      toast(active ? "Ditambahkan ke Favorit ♥" : "Dihapus dari Favorit");
       return;
     }
-    playFromList(track);
+    if (queue) {
+      const index = queue.findIndex(t => t.id === track.id);
+      player.setQueue(queue, Math.max(0, index));
+    } else playFromList(track);
   });
+  el.setAttribute("role", "button");
+  el.setAttribute("tabindex", "0");
+  el.setAttribute("aria-label", `Putar ${track.title} — ${track.artist}`);
+  el.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target === el) { e.preventDefault(); el.click(); } });
   return el;
 }
 
@@ -156,6 +166,7 @@ async function onTrackChange(track) {
   $("lyrics-title").textContent = track.title;
   $("lyrics-artist").textContent = track.artist;
   updateMediaSession(track);
+  scheduleRecommendations(track);
   await loadLyrics(track);
 }
 
@@ -311,6 +322,8 @@ $("lyrics-delete").addEventListener("click", () => {
 async function doSearch() {
   const q = $("search-input").value.trim();
   if (!q) return;
+  switchView("home");
+  $("search-section").hidden = false;
   $("results-title").textContent = `Hasil untuk “${q}”`;
   $("results-meta").textContent = isTauri() ? "Mencari via yt-dlp (YouTube)…" : "Mencari via iTunes API (mode preview)…";
   $("results").innerHTML = `<p class="muted">Mencari…</p>`;
@@ -322,7 +335,7 @@ async function doSearch() {
       $("results").innerHTML = `<p class="muted">Tidak ada hasil. Coba kata kunci lain.</p>`;
       return;
     }
-    results.forEach((t) => $("results").appendChild(trackCard(t)));
+    results.forEach((t) => $("results").appendChild(trackCard(t, { queue: results })));
     $("results-meta").textContent = `${results.length} lagu ditemukan. Klik untuk memutar.`;
     // Simpan hasil terakhir sebagai antrean saat diklik via playFromList fallback:
     window._lastResults = results;
@@ -331,6 +344,71 @@ async function doSearch() {
     $("results").innerHTML = `<p class="muted">Gagal mencari: ${escapeHtml(e.message)}</p>`;
   }
 }
+
+// ---------- Pilihan populer & rekomendasi ----------
+let popularRequest = 0;
+let recommendRequest = 0;
+let recommendTimer;
+let recommendKey = "";
+function displayDiscovery(id, tracks) {
+  const box = $(id);
+  box.replaceChildren();
+  tracks.forEach((track) => box.appendChild(trackCard(track, { showSource: false, queue: tracks })));
+}
+async function loadPopular() {
+  const request = ++popularRequest;
+  $("popular-list").innerHTML = '<p class="discovery-message">Mencari lagu populer…</p>';
+  $("popular-caption").textContent = isTauri() ? "Hasil pencarian lagu populer Indonesia, bukan tangga lagu resmi." : "Preview: metadata iTunes dan audio demo, bukan tangga lagu resmi.";
+  try {
+    const tracks = (await searchSongs("lagu hits indonesia official audio")).slice(0, 8);
+    if (request !== popularRequest) return;
+    if (!tracks.length) { $("popular-list").innerHTML = '<p class="discovery-message">Belum ada hasil. Coba muat ulang.</p>'; return; }
+    displayDiscovery("popular-list", tracks);
+  } catch (e) {
+    if (request !== popularRequest) return;
+    $("popular-list").innerHTML = '<p class="discovery-message">Pilihan belum dapat dimuat. Periksa internet atau engine, lalu muat ulang.</p>';
+    console.warn("Pilihan populer:", e);
+  }
+}
+function recommendationSeed(track) {
+  if (!track || track.source === "demo") return null;
+  let artist = String(track.artist || "").replace(/\s*-?\s*topic$/i, "").trim();
+  if (/^(youtube|file lokal|unknown)$/i.test(artist)) artist = "";
+  if (!artist && track.title) {
+    const parts = track.title.split(/\s+[-–—]\s+/);
+    if (parts.length > 1) artist = parts[0];
+  }
+  return artist ? { query: `${artist} lagu musik official audio`, label: artist } : null;
+}
+async function loadRecommendations(track = null, force = false) {
+  const seed = recommendationSeed(track || store.getHistory().find(t => recommendationSeed(t)));
+  const key = seed?.query || "musik indonesia santai official audio";
+  if (!force && key === recommendKey) return;
+  recommendKey = key;
+  const request = ++recommendRequest;
+  $("recommend-caption").textContent = seed ? `Berdasarkan artis: ${seed.label}. Hasil pencarian, bukan rekomendasi resmi.` : "Pilihan awal berdasarkan pencarian musik santai.";
+  if (!isTauri()) $("recommend-caption").textContent += " Preview memakai audio demo.";
+  $("recommend-list").innerHTML = '<p class="discovery-message">Menyiapkan rekomendasi…</p>';
+  try {
+    const tracks = (await searchSongs(key)).filter(t => !track || t.id !== track.id).slice(0, 8);
+    if (request !== recommendRequest) return;
+    if (!tracks.length) { $("recommend-list").innerHTML = '<p class="discovery-message">Belum ada rekomendasi. Coba muat ulang.</p>'; return; }
+    displayDiscovery("recommend-list", tracks);
+  } catch (e) {
+    if (request !== recommendRequest) return;
+    recommendKey = "";
+    $("recommend-list").innerHTML = '<p class="discovery-message">Rekomendasi belum dapat dimuat. Periksa internet atau engine, lalu muat ulang.</p>';
+    console.warn("Rekomendasi:", e);
+  }
+}
+function scheduleRecommendations(track) {
+  const key = recommendationSeed(track)?.query;
+  if (!key || key === recommendKey) return;
+  clearTimeout(recommendTimer);
+  recommendTimer = setTimeout(() => loadRecommendations(track), 1200);
+}
+$("refresh-popular").addEventListener("click", loadPopular);
+$("refresh-recommend").addEventListener("click", () => loadRecommendations(player.current, true));
 
 // ---------- File lokal ----------
 function addLocalFiles(files) {
@@ -404,6 +482,21 @@ function switchView(name) {
 }
 document.querySelectorAll(".nav-item").forEach((b) => b.addEventListener("click", () => switchView(b.dataset.view)));
 
+// Sidebar disimpan per perangkat dan tombol tetap dapat dijangkau saat tertutup.
+function applySidebar() {
+  const collapsed = !!settings.sidebarCollapsed;
+  document.querySelector(".app").classList.toggle("sidebar-collapsed", collapsed);
+  const sidebar = document.querySelector(".sidebar");
+  sidebar.inert = collapsed;
+  sidebar.setAttribute("aria-hidden", String(collapsed));
+  $("btn-sidebar").setAttribute("aria-expanded", String(!collapsed));
+  $("btn-sidebar").setAttribute("aria-label", collapsed ? "Buka sidebar" : "Tutup sidebar");
+}
+$("btn-sidebar").addEventListener("click", () => {
+  settings = { ...settings, sidebarCollapsed: !settings.sidebarCollapsed };
+  store.setSettings(settings);
+  applySidebar();
+});
 function saveSettings() {
   settings = { ...settings, volume: audio.volume, shuffle: player.shuffle, repeat: player.repeat, islandEnabled: $("chk-island").checked };
   store.setSettings(settings);
@@ -449,7 +542,8 @@ window.addEventListener("drop", (e) => { e.preventDefault(); if (e.dataTransfer?
 
 // Keyboard shortcuts
 window.addEventListener("keydown", (e) => {
-  if (e.target.tagName === "INPUT" && e.target.type !== "range") return;
+  if (e.defaultPrevented) return;
+  if (["TEXTAREA", "SELECT"].includes(e.target.tagName) || e.target.isContentEditable || (e.target.tagName === "INPUT" && e.target.type !== "range")) return;
   if (e.code === "Space") { e.preventDefault(); player.toggle(); }
   if (e.code === "ArrowRight") audio.currentTime += 5;
   if (e.code === "ArrowLeft") audio.currentTime -= 5;
@@ -480,7 +574,10 @@ if (isTauri() && settings.islandEnabled === false) {
   import("@tauri-apps/api/core").then(({ invoke }) => invoke("set_island_visible", { visible: false })).catch(console.error);
 }
 applyTheme();
+applySidebar();
 refreshLists();
 checkEngine();
+loadPopular();
+loadRecommendations();
 player._emit();
 console.log("%cAuraPlay%c siap. Mode:", "background:#8b5cf6;color:#fff;padding:2px 6px;border-radius:4px", "", isTauri() ? "Desktop (Tauri)" : "Preview Browser");
