@@ -216,7 +216,7 @@ async function downloadCurrent() {
 
   toast("Download hanya tersedia untuk sumber online di aplikasi desktop; file lokal sudah ada di perangkat.");
 }
-$("btn-download").addEventListener("click", downloadCurrent);
+$("btn-download")?.addEventListener("click", downloadCurrent);
 
 async function loadLyrics(track) {
   currentLyrics = null;
