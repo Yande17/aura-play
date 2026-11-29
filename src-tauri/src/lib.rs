@@ -266,11 +266,21 @@ fn toggle_island(app: tauri::AppHandle) {
                 let size = monitor.size();
                 let scale = monitor.scale_factor();
                 let win_size = win.outer_size().unwrap_or(tauri::PhysicalSize { width: 380, height: 64 });
-                let x = ((size.width as f64 / scale) - (win_size.width as f64 / scale)) / 2.0;
-                let _ = win.set_position(tauri::Position::Logical(tauri::LogicalPosition { x, y: 8.0 }));
+                let origin = monitor.position();
+                let x = origin.x + (size.width as i32 - win_size.width as i32) / 2;
+                let y = origin.y + (12.0 * scale) as i32;
+                let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
             }
             let _ = win.set_focus();
         }
+    }
+}
+
+/// Atur visibilitas secara eksplisit agar preferensi tersimpan tetap sinkron.
+#[tauri::command]
+fn set_island_visible(app: tauri::AppHandle, visible: bool) {
+    if let Some(win) = app.get_webview_window("island") {
+        if visible { let _ = win.show(); } else { let _ = win.hide(); }
     }
 }
 
@@ -280,7 +290,7 @@ fn set_island_expanded(window: Window, expanded: bool) {
     if window.label() != "island" {
         return;
     }
-    let (w, h) = if expanded { (460.0, 300.0) } else { (380.0, 64.0) };
+    let (w, h) = if expanded { (340.0, 170.0) } else { (280.0, 54.0) };
     let _ = window.set_size(tauri::LogicalSize { width: w, height: h });
 }
 
@@ -291,12 +301,30 @@ fn set_island_expanded(window: Window, expanded: bool) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .setup(|app| {
+            if let Some(win) = app.get_webview_window("island") {
+                if let Ok(Some(monitor)) = win.current_monitor() {
+                    let origin = monitor.position();
+                    let size = monitor.size();
+                    let scale = monitor.scale_factor();
+                    let width = (280.0 * scale) as i32;
+                    let x = origin.x + (size.width as i32 - width) / 2;
+                    let y = origin.y + (12.0 * scale) as i32;
+                    let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
+                }
+                let _ = win.set_always_on_top(true);
+                let _ = win.show();
+            }
+            Ok(())
+        })
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             check_yt_dlp,
             search_youtube,
             resolve_youtube_audio,
+            download_audio,
             toggle_island,
+            set_island_visible,
             set_island_expanded
         ])
         .run(tauri::generate_context!())

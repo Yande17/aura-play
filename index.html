@@ -52,8 +52,8 @@
 
         <div class="side-card">
           <strong>Dynamic Island</strong>
-          <p>Widget melayang selalu di atas layar. Klik pill di atas untuk mencoba.</p>
-          <button id="btn-toggle-island" class="btn btn-ghost btn-sm">Tampilkan / Sembunyikan Island</button>
+          <p>Kontrol mini selalu di atas jendela lain. Klik widget untuk memperluas.</p>
+          <button id="btn-toggle-island" class="btn btn-ghost btn-sm">Tampilkan / sembunyikan</button>
           <label class="switch-row"><input type="checkbox" id="chk-island" checked /> Aktifkan Island</label>
         </div>
 
@@ -97,9 +97,9 @@
         <section id="view-home" class="view active">
           <div class="hero">
             <div>
-              <p class="eyebrow">TANPA IKLAN • LIRIK SYNCED • DYNAMIC ISLAND</p>
-              <h1>Putar lagu <span>apa pun.</span></h1>
-              <p>Cari dari YouTube, putar file MP3/FLAC lokal, dan lihat lirik yang mengikuti lagu — semua dalam satu aplikasi desktop ringan.</p>
+              <p class="eyebrow">MUSIKMU, CARA KAMU</p>
+              <h1>Musik untuk <span>setiap momen.</span></h1>
+              <p>Cari musik, putar koleksi lokal, dan nikmati lirik saat tersedia. Semua dalam satu tempat.</p>
               <div class="hero-actions">
                 <button class="btn btn-primary" id="btn-demo">▶ Coba Putar Demo</button>
                 <button class="btn btn-ghost" id="btn-open-lyrics-hero">Lihat Cara Lirik Bekerja</button>
@@ -113,7 +113,7 @@
 
           <div class="section-head">
             <h2 id="results-title">Hasil Pencarian</h2>
-            <span class="muted" id="results-meta">Ketik lalu tekan Enter. Di browser (preview) dipakai demo audio; di aplikasi desktop dipakai yt-dlp asli.</span>
+            <span class="muted" id="results-meta">Temukan lagu atau tambahkan audio dari perangkat.</span>
           </div>
           <div id="results" class="results"></div>
           <div id="empty-state" class="empty">
@@ -154,7 +154,16 @@
         </div>
         <div class="lyrics-source">
           <span id="lyrics-source-badge">LRCLIB</span>
-          <button id="btn-refresh-lyrics" class="btn btn-ghost btn-sm">↻ Muat Ulang</button>
+          <div class="lyrics-actions">
+            <button id="btn-find-lyrics" class="btn btn-ghost btn-sm">Cari ulang</button>
+            <button id="btn-custom-lyrics" class="btn btn-ghost btn-sm">Tambah lirik</button>
+            <button id="btn-refresh-lyrics" class="btn btn-ghost btn-sm" title="Muat ulang">↻</button>
+          </div>
+        </div>
+        <div id="lyrics-editor" class="lyrics-editor" hidden>
+          <label for="lyrics-custom-text">Tempel lirik atau format LRC bertanda waktu</label>
+          <textarea id="lyrics-custom-text" rows="7" placeholder="[00:12.50] Baris pertama&#10;[00:18.00] Baris berikutnya"></textarea>
+          <div class="editor-actions"><button id="lyrics-cancel" class="btn btn-ghost btn-sm">Batal</button><button id="lyrics-save" class="btn btn-primary btn-sm">Simpan</button><button id="lyrics-delete" class="btn btn-ghost btn-sm">Hapus lirik sendiri</button></div>
         </div>
         <div id="lyrics-body" class="lyrics-body">
           <p class="muted">Putar lagu untuk memuat lirik otomatis dari LRCLIB (gratis, tanpa API key).</p>
@@ -189,6 +198,7 @@
       </div>
 
       <div class="player-right">
+        <button id="btn-download" class="btn btn-ghost btn-sm" title="Download audio untuk penggunaan yang diizinkan">⬇ Download</button>
         <button id="btn-lyrics" class="btn btn-ghost btn-sm">♪ Lirik</button>
         <button id="btn-queue" class="btn btn-ghost btn-sm">☰ Antrean <em id="queue-count">0</em></button>
         <span>🔊</span>

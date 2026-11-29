@@ -1,5 +1,6 @@
 // island.js — Logika Dynamic Island (window terpisah di Tauri / tab terpisah di browser)
 // Menerima state dari jendela utama via BroadcastChannel, mengirim perintah balik.
+import { setArtwork } from "./artwork.js";
 const $ = (id) => document.getElementById(id);
 const channel = ("BroadcastChannel" in window) ? new BroadcastChannel("auraplay") : null;
 let expanded = false;
@@ -13,7 +14,7 @@ function fmt(sec) {
 function render() {
   $("title").textContent = state.title;
   $("artist").textContent = state.artist;
-  $("art").src = state.artwork || "";
+  setArtwork($("art"), state.artwork);
   $("btn-play").textContent = state.playing ? "⏸" : "▶";
   document.body.classList.toggle("playing", !!state.playing);
   $("island").classList.toggle("playing", !!state.playing);
@@ -51,3 +52,5 @@ channel?.addEventListener("message", (ev) => {
 });
 
 render();
+
+channel?.postMessage({ type: "request-state" });

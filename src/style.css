@@ -193,3 +193,91 @@ input { font: inherit; }
   .hero { grid-template-columns: 1fr; }
   .player-bar { grid-template-columns: 1fr; height: auto; padding: 12px; }
 }
+
+/* AuraPlay refresh: lebih tenang, ringkas, dan mudah dibaca */
+:root {
+  --bg: #101114; --bg-2: #15161b; --panel: rgba(255,255,255,.035);
+  --panel-2: rgba(255,255,255,.065); --border: rgba(255,255,255,.075);
+  --text: #f2f0f8; --muted: #a09eae; --accent: #a995ff;
+  --accent-2: #c7b9ff; --accent-grad: linear-gradient(125deg,#a98bfa,#6d8be8);
+  --radius: 14px; --player-h: 92px;
+}
+[data-theme="light"] { --bg:#f5f5f8; --bg-2:#fff; --panel:rgba(30,28,50,.04); --panel-2:rgba(30,28,50,.07); --border:rgba(30,28,50,.1); --text:#242230; --muted:#6c6979; --accent:#7954ca; --accent-2:#7051b5; }
+* { scrollbar-width: thin; scrollbar-color: #45414f transparent; }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.island-preview { display: none; } /* Widget desktop yang sebenarnya adalah jendela terpisah. */
+.app { grid-template-columns: 224px minmax(0,1fr); }
+.sidebar { padding: 25px 14px 16px; }
+.logo { padding: 0 6px; margin-bottom: 30px; gap: 10px; }
+.logo-mark { width: 38px; height: 38px; border-radius: 12px; font-size: 18px; }
+.logo strong { font-size: 17px; letter-spacing: -.03em; }
+.logo span { font-size: 10px; letter-spacing: .03em; }
+.nav { gap: 4px; margin-bottom: 28px; }
+.nav-item { border: 0; border-radius: 9px; font-size: 13px; padding: 11px 12px; }
+.nav-item.active { background: rgba(156,133,235,.13); color: var(--text); }
+.side-card { background: transparent; border: 0; border-top: 1px solid var(--border); border-radius: 0; padding: 16px 6px; margin: 0; }
+.side-card p { margin: 8px 0 11px; font-size: 11px; }
+.side-card strong { font-size: 12px; }
+.side-card .btn { text-align: left; }
+.switch-row { font-size: 11px; }
+.accent-dot { width: 18px; height: 18px; }
+.accent-row { gap: 10px; margin-top: 12px; }
+.side-foot { padding: 0 6px; }
+.main { padding: 0 38px 42px; }
+.topbar { top: 0; padding: 24px 0 20px; margin: 0 0 10px; background: var(--bg); }
+.search-wrap { border-radius: 12px; max-width: 640px; background: var(--bg-2); padding-left: 16px; min-height: 46px; }
+.search-wrap input { min-width: 0; font-size: 13px; }
+.btn { border-radius: 10px; padding: 10px 15px; font-size: 12px; transition: background .15s, opacity .15s; white-space: nowrap; }
+.btn-primary { color: #fff; background: #8467d8; }
+.btn-primary:hover { background: #9478eb; }
+.btn-sm { padding: 7px 10px; font-size: 11px; }
+.hero { grid-template-columns: minmax(0,1fr) 190px; min-height: 236px; align-items: center; background: linear-gradient(120deg,#24203d,#1a2533); border: 1px solid rgba(193,178,255,.09); border-radius: 20px; padding: 34px 38px; margin-bottom: 36px; overflow: hidden; }
+[data-theme="light"] .hero { background: linear-gradient(120deg,#e8e2fb,#e3eef5); }
+.hero h1 { font-size: clamp(29px,3vw,40px); letter-spacing: -.045em; line-height: 1.12; max-width: 500px; margin: 10px 0; }
+.hero h1 span { background: none; color: #c3aeff; }
+[data-theme="light"] .hero h1 span { color: #7759bb; }
+.hero p { margin: 0; font-size: 13px; line-height: 1.65; max-width: 46ch; }
+.hero .eyebrow { color: #c7b9ff; font-size: 10px; font-weight: 700; letter-spacing: .16em; }
+[data-theme="light"] .hero .eyebrow { color:#765aba; }
+.hero-actions { gap: 8px; margin-top: 20px; }
+.hero-art img { width: 150px; height: 150px; border-radius: 18px; box-shadow: 0 15px 45px #08071966; }
+.playing .hero-art img { animation: none; }
+.hero-eq { display: none !important; }
+.section-head { margin: 0 0 16px; gap: 8px; }
+.section-head h2 { font-size: 18px; letter-spacing: -.02em; }
+.section-head .muted { font-size: 11px; }
+.results { grid-template-columns: repeat(auto-fill,minmax(160px,1fr)); gap: 14px; }
+.card { border-radius: 14px; padding: 10px; cursor: pointer; background: var(--bg-2); }
+.card:hover { background: var(--panel-2); border-color: rgba(170,150,255,.35); }
+.card img { border-radius: 9px; }
+.card strong { font-size: 13px; }
+.card span { font-size: 11px; margin-top: 3px; }
+.card .card-row { margin-top: 4px; }
+.empty { border-style: solid; padding: 44px 20px; font-size: 13px; }
+.empty-icon { color: var(--accent); font-size: 26px; }
+.lyrics-panel { width: 390px; background: var(--bg-2); }
+.lyrics-head { padding: 23px; }
+.lyrics-source { gap: 8px; padding: 12px 18px; flex-wrap: wrap; }
+#lyrics-source-badge { max-width: 100%; white-space: normal; color: var(--accent-2); }
+.lyrics-actions { display: flex; gap: 4px; flex-wrap: wrap; }
+.lyrics-body { padding: 15px 18px 28px; line-height: 1.8; }
+.lyric-line { padding: 8px 10px; }
+.lyric-line.active { color: var(--text); background: rgba(150,125,225,.16); }
+.lyrics-editor { padding: 12px 18px; border-bottom: 1px solid var(--border); }
+.lyrics-editor[hidden] { display: none; }
+.lyrics-editor label { display:block; color:var(--muted); font-size:11px; margin-bottom:8px; }
+.lyrics-editor textarea { display:block; width:100%; resize:vertical; padding:10px; color:var(--text); background:var(--bg); border:1px solid var(--border); border-radius:9px; font:inherit; font-size:12px; }
+.editor-actions { display:flex; flex-wrap:wrap; gap:5px; margin-top:8px; }
+.player-bar { grid-template-columns: minmax(160px,1fr) minmax(230px,1.15fr) minmax(250px,1fr); gap: 20px; padding: 0 24px; background: var(--bg-2); }
+.now-playing img { width: 52px; height: 52px; border-radius: 9px; }
+.np-meta strong { font-size: 12px; }
+.np-meta span { font-size: 11px; }
+.controls { gap: 5px; }
+.icon-btn { width: 32px; height: 32px; font-size: 14px; }
+.play-btn { width: 38px; height: 38px; font-size: 14px; background: #ece9f5; color:#242132; }
+.progress-row { font-size: 10px; }
+.player-right { gap: 5px; }
+.player-right input[type="range"] { width: 65px; }
+.queue-drawer { background:var(--bg-2); }
+.toast { background:var(--bg-2); }
+@media(max-width:1100px) { .main { padding-left:24px; padding-right:24px; } .player-bar { gap:10px; padding:0 14px; grid-template-columns:minmax(130px,1fr) minmax(180px,1fr) minmax(240px,1fr); } .player-right input[type="range"] { width:45px; } }

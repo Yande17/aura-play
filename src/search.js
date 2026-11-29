@@ -5,6 +5,8 @@
 // Browser (preview): memakai iTunes Search API untuk metadata + audio demo publik,
 //                    supaya UI bisa dicoba langsung tanpa install apa pun.
 
+import { youtubeArt } from "./artwork.js";
+
 const DEMO_TRACKS = [
   { id: "demo-1", title: "Midnight Drive (Demo)", artist: "AuraPlay Demo", artwork: "", source: "demo", url: "https://www.soundhelix.com/examples/audio/SoundHelix-Song-1.mp3" },
   { id: "demo-2", title: "Neon Skyline (Demo)", artist: "AuraPlay Demo", artwork: "", source: "demo", url: "https://www.soundhelix.com/examples/audio/SoundHelix-Song-2.mp3" },
@@ -54,7 +56,7 @@ export async function searchSongs(query) {
           id: `yt-${r.id}`,
           title: r.title || q,
           artist: r.uploader || r.channel || "YouTube",
-          artwork: r.thumbnail || "",
+          artwork: r.thumbnail || youtubeArt(r.id),
           source: "youtube",
           videoId: r.id || r.videoId || null,
           duration: r.duration || 0,
@@ -111,7 +113,7 @@ export async function resolveAudioUrl(track) {
       track.title = resolved.title || track.title;
       track.artist = resolved.artist || track.artist;
       track.duration = resolved.duration || track.duration;
-      track.artwork = resolved.thumbnail || track.artwork;
+      track.artwork = resolved.thumbnail || track.artwork || youtubeArt(track.videoId);
       return resolved.url;
     }
   }

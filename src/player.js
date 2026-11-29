@@ -2,6 +2,7 @@
 // Komunikasi antar-window (main <-> Dynamic Island) memakai BroadcastChannel,
 // sehingga bekerja sama baik di browser maupun di Tauri (2 webview terpisah).
 import { resolveAudioUrl } from "./search.js";
+import { artworkFor } from "./artwork.js";
 
 export const channel = ("BroadcastChannel" in window) ? new BroadcastChannel("auraplay") : null;
 
@@ -65,8 +66,10 @@ export class Player {
 
     const request = ++this._playRequest;
     try {
+      const before = `${track.title}|${track.artist}|${track.duration || 0}`;
       const url = await resolveAudioUrl(track);
       if (request !== this._playRequest) return; // user sudah pindah lagu
+      if (`${track.title}|${track.artist}|${track.duration || 0}` !== before) this.onTrackChange(track);
       this.audio.src = url;
       await this.audio.play();
     } catch (e) {
@@ -115,7 +118,7 @@ export class Player {
     const state = {
       title: t?.title || "AuraPlay",
       artist: t?.artist || "Pilih lagu untuk mulai",
-      artwork: t?.artwork || "",
+      artwork: artworkFor(t),
       playing: this.playing,
       currentTime: this.audio.currentTime || 0,
       duration: this.audio.duration || t?.duration || 0,

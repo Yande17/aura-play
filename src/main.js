@@ -1,8 +1,9 @@
 // main.js — Logika jendela utama AuraPlay
 import { Player, broadcast, channel, fmtTime } from "./player.js";
 import { searchSongs, isTauri, isYouTubeUrl, DEMO_TRACKS } from "./search.js";
-import { fetchLyrics, activeLineIndex } from "./lyrics.js";
+import { fetchLyrics, activeLineIndex, customLyrics } from "./lyrics.js";
 import { store } from "./store.js";
+import { artworkFor, setArtwork } from "./artwork.js";
 
 const $ = (id) => document.getElementById(id);
 const audio = $("audio");
@@ -11,6 +12,7 @@ let settings = store.getSettings();
 let localTracks = [];
 let currentLyrics = null;
 let activeIdx = -1;
+let lyricsRequest = 0;
 let islandExpanded = false;
 
 const player = new Player(audio, {
@@ -36,13 +38,14 @@ function trackCard(track, { showSource = true } = {}) {
   const el = document.createElement("div");
   el.className = "card" + (player.current?.id === track.id ? " current" : "");
   el.innerHTML = `
-    <img src="${track.artwork || ""}" alt="" loading="lazy" onerror="this.style.opacity=.15" />
+    <img alt="" loading="lazy" />
     <strong title="${escapeHtml(track.title)}">${escapeHtml(track.title)}</strong>
     <span title="${escapeHtml(track.artist)}">${escapeHtml(track.artist)}</span>
     <div class="card-row">
       ${showSource ? `<span class="badge">${track.source === "local" ? "LOKAL" : track.source.toUpperCase()}</span>` : "<span></span>"}
       <button class="fav-btn ${isFav ? "on" : ""}" title="Favorit">${isFav ? "♥" : "♡"}</button>
     </div>`;
+  setArtwork(el.querySelector("img"), artworkFor(track));
   el.addEventListener("click", (e) => {
     if (e.target.classList.contains("fav-btn")) {
       store.toggleFavorite(track);
@@ -99,7 +102,8 @@ function renderQueue(q, idx) {
   q.forEach((t, i) => {
     const el = document.createElement("div");
     el.className = "queue-item" + (i === idx ? " current" : "");
-    el.innerHTML = `<img src="${t.artwork || ""}" alt="" onerror="this.style.opacity=.15" /><div><strong>${escapeHtml(t.title)}</strong><span>${escapeHtml(t.artist)}</span></div>`;
+    el.innerHTML = `<img alt="" /><div><strong>${escapeHtml(t.title)}</strong><span>${escapeHtml(t.artist)}</span></div>`;
+    setArtwork(el.querySelector("img"), artworkFor(t));
     el.addEventListener("click", () => player.playAt(i));
     box.appendChild(el);
   });
@@ -112,11 +116,12 @@ function renderState(s) {
   $("island-play").textContent = s.playing ? "⏸" : "▶";
   $("np-title").textContent = s.title;
   $("np-artist").textContent = s.artist;
-  $("np-art").src = s.artwork || "";
-  $("hero-art").src = s.artwork || $("hero-art").src || "";
+  const art = artworkFor(player.current);
+  setArtwork($("np-art"), art);
+  setArtwork($("hero-art"), art);
   $("island-title").textContent = s.title;
   $("island-artist").textContent = s.artist;
-  $("island-art").src = s.artwork || "";
+  setArtwork($("island-art"), art);
   $("time-cur").textContent = fmtTime(s.currentTime);
   $("time-dur").textContent = fmtTime(s.duration);
   $("island-time").textContent = `${fmtTime(s.currentTime)} / ${fmtTime(s.duration)}`;
@@ -146,6 +151,7 @@ function renderState(s) {
 async function onTrackChange(track) {
   if (!track) return;
   store.addHistory(track);
+  $("lyrics-editor").hidden = true;
   refreshLists();
   $("lyrics-title").textContent = track.title;
   $("lyrics-artist").textContent = track.artist;
@@ -218,46 +224,88 @@ async function downloadCurrent() {
 }
 $("btn-download")?.addEventListener("click", downloadCurrent);
 
-async function loadLyrics(track) {
-  currentLyrics = null;
-  activeIdx = -1;
+function getCustomLyrics(track) {
+  try { return localStorage.getItem(`auraplay:lyrics:${track.id}`) || ""; } catch { return ""; }
+}
+function renderLyrics(data) {
   const body = $("lyrics-body");
-  body.innerHTML = `<p class="muted">Memuat lirik untuk “${escapeHtml(track.title)}”…</p>`;
-  $("lyrics-source-badge").textContent = "LRCLIB";
-
-  const data = await fetchLyrics({ title: track.title, artist: track.artist, duration: track.duration || audio.duration || 0 });
-  if (player.current !== track) return; // respons lirik lagu sebelumnya yang terlambat
-  if (!data) {
-    body.innerHTML = `
-      <p class="muted">Lirik tidak ditemukan di LRCLIB untuk lagu ini.</p>
-      <p class="muted">Tips: coba ejaan judul/artis lain, atau cari manual:</p>
-      <p><a style="color:#22d3ee" target="_blank" rel="noreferrer" href="https://genius.com/search?q=${encodeURIComponent(`${track.artist} ${track.title}`)}">Buka Genius ↗</a></p>`;
-    $("island-lyric").textContent = "♪ Lirik tidak ditemukan";
-    broadcast("lyric-line", { text: "♪ Lirik tidak ditemukan" });
-    return;
-  }
   currentLyrics = data;
+  activeIdx = -1;
   $("lyrics-source-badge").textContent = data.source;
   body.innerHTML = "";
-  if (data.synced.length) {
-    data.synced.forEach((line) => {
-      const el = document.createElement("div");
-      el.className = "lyric-line";
-      el.textContent = line.text;
+  const lines = data.synced.length ? data.synced : data.plain;
+  lines.forEach((line) => {
+    const el = document.createElement("div");
+    el.className = data.synced.length ? "lyric-line" : "lyric-line plain";
+    el.textContent = data.synced.length ? line.text : line;
+    if (data.synced.length) {
       el.title = `Loncat ke ${fmtTime(line.time)}`;
       el.addEventListener("click", () => { audio.currentTime = line.time; });
-      body.appendChild(el);
-    });
-  } else {
-    data.plain.forEach((line) => {
-      const el = document.createElement("div");
-      el.className = "lyric-line plain";
-      el.textContent = line;
-      body.appendChild(el);
-    });
+    }
+    body.appendChild(el);
+  });
+  if (!data.synced.length) {
+    $("island-lyric").textContent = "Lirik tanpa waktu";
+    broadcast("lyric-line", { text: "Lirik tanpa waktu" });
   }
-  $("lyrics-panel").classList.add("open");
+  player._emit();
 }
+async function loadLyrics(track, override = null) {
+  const request = ++lyricsRequest;
+  currentLyrics = null;
+  activeIdx = -1;
+  $("lyrics-body").textContent = "Mencari lirik di LRCLIB…";
+  $("lyrics-source-badge").textContent = "Mencari";
+  const saved = !override && getCustomLyrics(track);
+  let data = saved ? customLyrics(saved) : await fetchLyrics({
+    title: override?.title || track.title,
+    artist: override?.artist ?? track.artist,
+    duration: track.duration || audio.duration || 0,
+  });
+  if (request !== lyricsRequest || player.current !== track) return;
+  if (!data) {
+    $("lyrics-source-badge").textContent = "Tidak ditemukan";
+    $("lyrics-body").innerHTML = '<p>Lirik belum ditemukan.</p><p class="muted">Coba Cari ulang dengan judul dan artis yang tepat, atau tempel lirik/LRC milik Anda melalui Tambah lirik.</p>';
+    $("island-lyric").textContent = "Lirik belum tersedia";
+    broadcast("lyric-line", { text: "Lirik belum tersedia" });
+    return;
+  }
+  renderLyrics(data);
+}
+$("btn-find-lyrics").addEventListener("click", () => {
+  const track = player.current;
+  if (!track) { toast("Putar lagu terlebih dahulu."); return; }
+  const title = window.prompt("Judul lagu untuk pencarian lirik:", track.title);
+  if (title === null || !title.trim()) return;
+  const artist = window.prompt("Nama artis (boleh dikosongkan):", track.artist === "File Lokal" ? "" : track.artist);
+  if (artist === null) return;
+  loadLyrics(track, { title: title.trim(), artist: artist.trim() });
+});
+$("btn-custom-lyrics").addEventListener("click", () => {
+  if (!player.current) { toast("Putar lagu terlebih dahulu."); return; }
+  $("lyrics-custom-text").value = getCustomLyrics(player.current);
+  $("lyrics-editor").hidden = false;
+  $("lyrics-custom-text").focus();
+});
+$("lyrics-cancel").addEventListener("click", () => { $("lyrics-editor").hidden = true; });
+$("lyrics-save").addEventListener("click", () => {
+  const track = player.current;
+  const text = $("lyrics-custom-text").value.trim();
+  if (!track || !text) { toast("Isi lirik terlebih dahulu."); return; }
+  try { localStorage.setItem(`auraplay:lyrics:${track.id}`, text); }
+  catch { toast("Lirik tidak dapat disimpan."); return; }
+  ++lyricsRequest;
+  $("lyrics-editor").hidden = true;
+  renderLyrics(customLyrics(text));
+  toast("Lirik disimpan di perangkat ini.");
+});
+$("lyrics-delete").addEventListener("click", () => {
+  const track = player.current;
+  if (!track) return;
+  try { localStorage.removeItem(`auraplay:lyrics:${track.id}`); } catch {}
+  $("lyrics-editor").hidden = true;
+  loadLyrics(track);
+});
 
 // ---------- Search ----------
 async function doSearch() {
@@ -316,7 +364,7 @@ $("island-prev").addEventListener("click", () => player.prev());
 $("island-volume").addEventListener("input", (e) => { player.setVolume(Number(e.target.value)); $("volume").value = e.target.value; saveSettings(); });
 
 async function toggleIslandWindow() {
-  if (!settings.islandEnabled) { toast("Dynamic Island sedang nonaktif. Aktifkan dulu di sidebar."); return; }
+  if (!settings.islandEnabled) { toast("Aktifkan Island terlebih dahulu."); return; }
   if (isTauri()) {
     try {
       const { invoke } = await import("@tauri-apps/api/core");
@@ -383,7 +431,13 @@ $("btn-close-queue").addEventListener("click", () => $("queue-drawer").classList
 $("btn-add-local").addEventListener("click", () => $("file-input").click());
 $("file-input").addEventListener("change", (e) => addLocalFiles(e.target.files));
 $("btn-toggle-island").addEventListener("click", toggleIslandWindow);
-$("chk-island").addEventListener("change", saveSettings);
+$("chk-island").addEventListener("change", async () => {
+  saveSettings();
+  if (isTauri()) {
+    try { const { invoke } = await import("@tauri-apps/api/core"); await invoke("set_island_visible", { visible: $("chk-island").checked }); }
+    catch (e) { toast("Pengaturan Island gagal: " + String(e)); }
+  }
+});
 $("btn-check-yt").addEventListener("click", checkEngine);
 $("btn-clear-history").addEventListener("click", () => { store.clearHistory(); refreshLists(); });
 $("btn-demo").addEventListener("click", () => player.setQueue(DEMO_TRACKS, 0));
@@ -406,6 +460,7 @@ window.addEventListener("keydown", (e) => {
 // Terima perintah dari Dynamic Island window
 channel?.addEventListener("message", (ev) => {
   const d = ev.data || {};
+  if (d.type === "request-state") player._emit();
   if (d.type === "command") {
     if (d.action === "toggle") player.toggle();
     if (d.action === "next") player.next();
@@ -421,6 +476,9 @@ channel?.addEventListener("message", (ev) => {
 // ---------- Init ----------
 $("volume").value = settings.volume ?? 0.8;
 $("chk-island").checked = settings.islandEnabled !== false;
+if (isTauri() && settings.islandEnabled === false) {
+  import("@tauri-apps/api/core").then(({ invoke }) => invoke("set_island_visible", { visible: false })).catch(console.error);
+}
 applyTheme();
 refreshLists();
 checkEngine();
